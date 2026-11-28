@@ -616,9 +616,22 @@ def merge_csv_files(
                 writer.writerow([*categories, *(["PCM IIO"] * extension_count)])
                 writer.writerow([*metrics, *metadata_columns, *iio_columns])
 
-            for row_number, row in enumerate(reader, start=3):
-                if not row or not any(cell.strip() for cell in row):
-                    continue
+            rows = [
+                (row_number, row)
+                for row_number, row in enumerate(reader, start=3)
+                if row and any(cell.strip() for cell in row)
+            ]
+            # PCM is stopped with SIGINT and can be interrupted while writing its
+            # last sample, leaving a final row that is cut short. Drop only that
+            # final short row; a short row anywhere else is a real schema change.
+            if rows and len(rows[-1][1]) < len(metrics):
+                row_number, row = rows.pop()
+                print(
+                    f"note: dropped truncated final CPU CSV row {row_number} "
+                    f"({len(row)} of {len(metrics)} columns; PCM stopped mid-write)",
+                    file=sys.stderr,
+                )
+            for row_number, row in rows:
                 if len(row) < 2:
                     raise ValueError(f"CPU CSV row {row_number} has no timestamp")
                 if len(row) != len(metrics):
