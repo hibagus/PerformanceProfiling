@@ -44,6 +44,8 @@ The actively maintained toolkits cover:
 
 - AMD Instinct GPU telemetry, PCIe bandwidth, and peer-to-peer xGMI traffic.
 - NVIDIA H200 GPU telemetry, PCIe throughput, and physical-link NVLink traffic.
+- NVIDIA B200/B300 power, clocks and throttle reasons sampled every 100 ms, joined to
+  benchmark time windows.
 - Intel CPU, cache, memory, power, PCIe IIO, and UPI counters.
 - InfiniBand port throughput from the Linux RDMA sysfs counters.
 - Tenstorrent Blackhole power, clocks, firmware telemetry, PCIe traffic and per-link Ethernet traffic,
@@ -97,6 +99,19 @@ python3 nvsmi_combined_monitor.py -g 0 -w 1 -W 5
 See the [CUDA 13.3 H200 monitoring guide](NVIDIA/cuda13.3_H200/README.md) for
 the `nvidia-smi dmon` schema, NVLink counter calculations, capacity choices,
 CSV fields, and the validated eight-GPU TransferBench matrix.
+
+### NVIDIA CUDA 13.4, B200 and B300
+
+```bash
+cd NVIDIA/cuda13.4_B200-B300
+python3 nvsmi_query_monitor.py -g 0 -W 5 --stdout                  # 100 ms samples
+python3 nvsmi_query_monitor.py -g 7 -o runs/mon.csv --overwrite    # until SIGINT/SIGTERM
+python3 sweep_join.py --points runs/points.jsonl --monitor runs/mon.csv --gpu 7 -o runs/joined.csv
+```
+
+See the [CUDA 13.4 B200/B300 monitoring guide](NVIDIA/cuda13.4_B200-B300/README.md) for the
+`nvidia-smi --query-gpu -lms` schema, the decoded NVML clock-event reasons, the per-point join
+and its percentile definition.
 
 ### Tenstorrent Blackhole
 
@@ -161,6 +176,8 @@ CUDA TransferBench validation workflows.
 | NVIDIA CUDA 13.3 / H200 | [`nvsmi_combined_monitor.py`](NVIDIA/cuda13.3_H200/README.md#combined-monitor) | Collect and merge GPU telemetry with aggregate physical-link NVLink utilization |
 | NVIDIA CUDA 13.3 / H200 | [`nvsmi_gpu_monitor.py`](NVIDIA/cuda13.3_H200/README.md#gpu-telemetry-monitor) | Power, temperature, utilization, clocks, memory, ECC, and PCIe telemetry |
 | NVIDIA CUDA 13.3 / H200 | [`nvsmi_nvlink_bw_monitor.py`](NVIDIA/cuda13.3_H200/README.md#nvlink-bandwidth-monitor) | Per-physical-link NVLink bandwidth and utilization from cumulative counters |
+| NVIDIA CUDA 13.4 / B200, B300 | [`nvsmi_query_monitor.py`](NVIDIA/cuda13.4_B200-B300/README.md#query-monitor) | 100 ms power (average and instantaneous), power limit, SM/memory clocks, temperatures and decoded clock-event reasons |
+| NVIDIA CUDA 13.4 / B200, B300 | [`sweep_join.py`](NVIDIA/cuda13.4_B200-B300/README.md#sweep-join) | Per-point power, clock and temperature statistics, throttle reasons and TFLOP/s per W for benchmark time windows |
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_card_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | Power, clocks, temperature, limits and PCIe bandwidth per card, from sysfs only |
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_arc_telemetry_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | All firmware telemetry tags: board input power, clock-limiting arbiter, GDDR temperatures, Ethernet link state |
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_eth_bw_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | Per-link Ethernet bandwidth, utilization, frame and FEC counters from the MAC counters |
@@ -210,6 +227,8 @@ layout, or topology. Review and validate them on the target system before use.
 | NVIDIA H200 power, temperature, utilization, clocks, memory, and PCIe | [`nvsmi_gpu_monitor.py`](NVIDIA/cuda13.3_H200/README.md#gpu-telemetry-monitor) |
 | NVIDIA H200 physical-link NVLink bandwidth | [`nvsmi_nvlink_bw_monitor.py`](NVIDIA/cuda13.3_H200/README.md#nvlink-bandwidth-monitor) |
 | Combined NVIDIA H200 GPU and NVLink telemetry | [`nvsmi_combined_monitor.py`](NVIDIA/cuda13.3_H200/README.md#combined-monitor) |
+| NVIDIA B200/B300 power, clocks and throttle reasons at sub-second intervals | [`nvsmi_query_monitor.py`](NVIDIA/cuda13.4_B200-B300/README.md#query-monitor) |
+| Power, clocks and efficiency per benchmark point (time-window join) | [`sweep_join.py`](NVIDIA/cuda13.4_B200-B300/README.md#sweep-join) |
 | Intel Emerald Rapids CPU metrics or per-link UPI utilization | [`pcm_cpu_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#choosing-a-monitor) |
 | Emerald Rapids CPU-to-GPU PCIe bandwidth by root port or device | [`pcm_iio_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#why-pcm-iio-is-preferred-for-gpu-traffic) |
 | Approximate aggregate Emerald Rapids PCIe traffic by socket | [`pcm_pcie_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#limits-of-pcm-pcie) |
@@ -288,6 +307,8 @@ PerformanceProfiling/
 │   └── pcm202604_sapphirerapids/
 ├── NVIDIA/
 │   ├── cuda13.3_H200/
+│   ├── cuda13.4_B200-B300/
+│   ├── dcgm4.8_nvswitch/
 │   └── legacy/
 ├── Tenstorrent/
 │   └── kmd2.12_Blackhole/
