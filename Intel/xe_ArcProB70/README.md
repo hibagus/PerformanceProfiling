@@ -50,10 +50,10 @@ writes one CSV row per card and sample.
 | Operating system | Ubuntu 25.10, kernel 6.17.0, `xe` driver |
 | Python | 3.13.7 on the GPU host; the tests also ran on 3.12.3 |
 | Level Zero loader / GPU driver | 1.37.0 / 26.40.40196.8 (used only with `--sysman`) |
-| User | not root, member of the `render` group; `kernel.perf_event_paranoid` = 4 |
+| User | not root, member of the `render` group; `kernel.perf_event_paranoid` = 4 by default, 0 for the counter tests |
 
-The tool was tested on idle cards and with one LLM inference workload on one card. Its power values were not compared
-with an external power meter. Other Intel GPUs were not tested.
+The tool was tested on idle cards, with one LLM inference workload on one card, and with a program that moves a known
+number of bytes on both cards. Its power values were not compared with an external power meter. Other Intel GPUs were not tested.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -72,8 +72,20 @@ python3 b70_gpu_monitor.py -W 5 --stdout
 | --- | --- | --- | --- |
 | sysfs of the xe driver | everything not named below | nothing | works |
 | xe device query on `/dev/dri/renderD*` | `vram_*` | membership of the group that owns the node (`render`) | works |
-| xe perf PMU | `engine_*` | a lower `kernel.perf_event_paranoid`, `CAP_PERFMON` or root | refused |
-| Level Zero Sysman (`--sysman`) | `memory_*_gb_s`, `pcie_*x_gb_s` | read access to `/sys/class/intel_pmt/telem*/telem` (root only by default) | refused |
+| Level Zero Sysman (`--sysman`) | `memory_*_gb_s`, `pcie_*x_gb_s` | read access to the card's `intel_pmt/telem*/telem` files (root only by default) | works after the command below |
+| xe perf PMU (`--engines`) | `engine_*` | `kernel.perf_event_paranoid` at 0 or lower, `CAP_PERFMON` or root | works after the command below |
+
+An administrator can open the last two sources. Both settings are lost at a reboot:
+
+```bash
+# memory and PCIe counters: let the group render read the telemetry files of the cards on the xe driver
+sudo chgrp render /sys/bus/pci/drivers/xe/0000:*/intel_vsec.telemetry.*/intel_pmt/telem*/telem
+# engine counters: allow system-wide perf events
+sudo sysctl kernel.perf_event_paranoid=0
+```
+
+The second command applies to every user and to all perf events of the machine, not only to the GPU. It is not needed
+for the memory and PCIe counters.
 
 A source that cannot be opened is named once on standard error, and its cells stay empty.
 
@@ -110,7 +122,8 @@ python3 b70_gpu_monitor.py -g 0 -W 60 --output-dir runs
 | `-w`, `--interval` | Sampling interval in seconds. Default 0.1 |
 | `-W`, `--duration` | Stop after this many seconds. Not allowed together with a command |
 | `--slow-interval` | Seconds between reads of the fan and the PCIe link. Default 2 |
-| `--sysman` | Also try Level Zero Sysman. Off by default: it added nothing for a normal user on the tested host |
+| `--sysman` | Also read memory and PCIe throughput with Level Zero Sysman. Off by default: it needs a [permission](#permissions) |
+| `--engines` | Also read the engine counters. Off by default: they need a [permission](#permissions) and [keep an idle card at 50 to 60 W](#engine-counters-keep-the-card-awake) |
 | `--stdout`, `--both`, `--output-mode` | Write to standard output, or to both. Default: file |
 | `-o`, `--output-dir`, `--filename` | Output file, or directory and name |
 | `--summary-output` | Summary file. Default: the CSV's name with `_summary.csv` |
@@ -183,8 +196,10 @@ engines, `gt1` the media engines.
 | `pcie_rx_gb_s`, `pcie_tx_gb_s` | 10⁹ B/s | Sysman PCIe counters |
 | `read_ms` | ms | How long this card's sample took |
 
-The `engine_*`, `memory_*_gb_s` and `pcie_*x_gb_s` columns were always empty on the tested host. Their code was only
-tested on artificial counter values, so check them before use.
+The `memory_*_gb_s` and `pcie_*x_gb_s` columns are filled only with `--sysman`, the `engine_*` columns only with
+`--engines`. Average the throughput columns over at least one second: the counters behind them change only about every
+0.2 s, so at the default interval the values alternate between 0 and twice the real rate. See
+[Memory and PCIe counters](#memory-and-pcie-counters-against-known-traffic).
 
 **Power.** The first sample has no power. The cell is also empty if the counter went backwards (wrap or reset), or if
 it did not move since the last sample; the next power value then covers the whole time since the last change, so no
@@ -249,6 +264,21 @@ A benchmark that keeps the GPU busy also keeps it awake. With an LLM inference b
 visible: a 4096-token prompt took 850.9 ms with the collector and 849.7 ms without it, and 128 generated tokens took
 1087.1 ms in both cases (mean of two program runs each, single prompt times from 847.9 to 854.4 ms).
 
+### Engine counters keep the card awake
+
+An open engine counter keeps gt0 out of its idle state for as long as it is open. This is why `--engines` is a separate
+option. Mean board power of the card that had nothing to do, while a test ran on the other card (22 s per run, two runs
+each, `--sysman` on in all of them):
+
+| | Card A | gt0 idle | Card B | gt0 idle |
+| --- | --- | --- | --- | --- |
+| Without `--engines` | 8.2 / 8.2 W | 100 / 100 % | 14.5 / 16.0 W | 89 / 88 % |
+| With `--engines` | 59.9 / 53.4 W | 0 / 0 % | 50.6 / 50.9 W | 0 / 0 % |
+
+On the busy card, throughput was the same with and without the engine counters, and no difference in power was visible
+beyond the slow rise from run to run while the card warmed up. Use `--engines` for the activity of a loaded card, not in
+a run that measures idle power or energy.
+
 ### Reads that are avoided
 
 - `cur_freq` (requested frequency) makes the driver wake the GT. Reading it every 0.1 s raised the idle power of card A
@@ -268,6 +298,9 @@ visible: a 4096-token prompt took 850.9 ms with the collector and 849.7 ms witho
 
 Under load, over 34 inference runs with 12368 samples of card A: median 0.8 ms per sample, 99 % within 1.4 ms, longest
 13.4 ms, and no missed deadline at 0.1 s.
+
+With `--sysman`, one sample took longer: median 5.0 ms on card A and 2.8 ms on card B. There were no missed deadlines
+at 0.1 s.
 
 ### Update rates
 
@@ -292,6 +325,40 @@ Under load, over 34 inference runs with 12368 samples of card A: median 0.8 ms p
 
 ## Validation
 
+### Memory and PCIe counters against known traffic
+
+A SYCL program ran phases of 3 s with a known number of bytes: reads and writes of 4.3 GB of card memory with data that
+does not compress, copies of 1 GiB to the card and to the host, and arithmetic without memory access. It ran four times
+on each card, with the collector at 0.1 s and `--sysman`. The table shows the sum of the counter increases around each
+phase, divided by the bytes that the program moved:
+
+| Phase | Rate of the program | Counter | Counter / program |
+| --- | --- | --- | --- |
+| Memory reads | 604 GB/s | `memory_read` | 0.998 to 1.003 |
+| Memory writes | 450 GB/s | `memory_write` | 1.026 to 1.028 in six runs; 0.980 and 0.992 in two, see below |
+| Copy to the card | 56.3 GB/s | `pcie_rx` | 1.042 to 1.047 |
+| | | `memory_write` | 0.998 to 1.002 in seven runs; 1.269 in one, see below |
+| Copy to the host | 57.0 GB/s | `pcie_tx` | 1.059 to 1.064 |
+| | | `memory_read` | 0.997 to 1.004 |
+| Arithmetic only | | all four | below 1 GB in 3 s |
+
+- **Memory reads** agree with the program within 0.5 %.
+- **Memory writes** of the write kernel are counted 2.6 to 2.8 % too high, and 36 to 39 GB of reads appear next to about
+  1350 GB of writes. The cause is not known. Writes by copies agree within 0.3 %.
+- **PCIe** is counted 4 to 6 % above the data copied. Packet headers would be a possible reason; this was not checked. A
+  copy also shows about 6 % of its size in the opposite direction when it goes to the card.
+- **Refresh.** The counters change only about every 0.2 s. At 0.1 s, every second sample is therefore 0 and the others
+  show twice the rate. Means over a second or more are right.
+- **Late counts.** The traffic of the last 0.1 to 0.2 s before a pause is counted later. It usually appeared within 0.4 s,
+  but once after 0.7 s and once only when the next phase began, 1.5 s later. These are the two runs with less than 1 in
+  the table, and the 1.269 of the copy that followed. For totals, sum over the whole run, not over single phases.
+
+The script that started these runs ended with exit code 1 although all eight runs had succeeded. Its evaluation step had
+taken a `_summary.csv` of the collector for a sample file. This was corrected in the script, and the evaluation was
+repeated on the same data; the collector was not involved.
+
+### Tests
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
@@ -300,16 +367,16 @@ The 30 tests build a fake sysfs tree. They cover power from energy, wraps and ga
 card order and selection, the PCIe link, signals, exit codes, and commands that leave processes behind.
 
 On the GPU host, without load: `--list`, runs with `--duration`, a wrapped command that exits with 7, and a stop by
-SIGINT. After these runs, two details changed that were tested on the fake tree only: no power value for a short last
+SIGINT. `--engines` was added after the last run of all 30 tests; it was used in the eight runs above, and the tests that
+start no process were repeated. After the runs without load, two details changed that were tested on the fake tree only: no power value for a short last
 interval, and SIGHUP stays ignored under `nohup`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Known limitations
 
-- Nothing has been compared with a loaded GPU or an external power meter yet, including `vram_used_mib` and the
-  throttle reasons.
-- Without extra permissions there is no memory bandwidth, PCIe throughput or engine activity. The share of time in
+- Power, `vram_used_mib` and the throttle reasons have not been compared with an independent measurement.
+- Without the [extra permissions](#permissions) there is no memory bandwidth, PCIe throughput or engine activity. The share of time in
   which gt0 is not idle (100 − `gt0_idle_pct`) is the nearest replacement.
 - PCIe replay counters are not collected: Sysman reported that the card has none.
 - Frequency and throttle state are momentary values. Events between two samples are missed.
