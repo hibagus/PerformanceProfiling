@@ -45,6 +45,7 @@ The actively maintained toolkits cover:
 - AMD Instinct GPU telemetry, PCIe bandwidth, and peer-to-peer xGMI traffic.
 - NVIDIA H200 GPU telemetry, PCIe throughput, and physical-link NVLink traffic.
 - Intel CPU, cache, memory, power, PCIe IIO, and UPI counters.
+- Intel Data Center GPU Max clocks, throttle reasons, energy and power from the i915 driver, without root.
 - Intel Arc Pro B70 GPU power, temperature, clocks, throttling, idle residency and VRAM use, without root.
 - InfiniBand port throughput from the Linux RDMA sysfs counters.
 - Tenstorrent Blackhole power, clocks, firmware telemetry, PCIe traffic and per-link Ethernet traffic,
@@ -182,6 +183,7 @@ CUDA TransferBench validation workflows.
 | Slurm | [`node_link_monitor.py`](Slurm/job_link_monitor/README.md) | One task per node: InfiniBand, NVLink and `dmon` monitors until a stop file |
 | Slurm | [`run_marker.py`](Slurm/job_link_monitor/README.md#usage) | Start/end markers per run, or wrap a command between them |
 | Slurm | [`window_summary.py`](Slurm/job_link_monitor/README.md#summary-csv) | Bytes, mean and peak rates per host, link and run window |
+| Intel Data Center GPU Max / Linux i915 | [`i915_gpu_monitor.py`](Intel/i915_DataCenterMax/README.md) | Clocks per stack, throttle reasons, energy, average power and limits from sysfs only, no root needed |
 | Intel PCM 202604 / Emerald Rapids | [`pcm_cpu_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#choosing-a-monitor) | CPU, cache, memory, power, and UPI telemetry |
 | Intel PCM 202604 / Emerald Rapids | [`pcm_cpu_iio_combined_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#combined-cpu-and-iio-monitor) | Concurrent CPU/UPI and IIO telemetry in one timestamp-aligned CSV |
 | Intel PCM 202604 / Emerald Rapids | [`pcm_pcie_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#limits-of-pcm-pcie) | Approximate socket-level PCIe transaction activity |
@@ -224,6 +226,7 @@ layout, or topology. Review and validate them on the target system before use.
 | NVIDIA H200 power, temperature, utilization, clocks, memory, and PCIe | [`nvsmi_gpu_monitor.py`](NVIDIA/cuda13.3_H200/README.md#gpu-telemetry-monitor) |
 | NVIDIA H200 physical-link NVLink bandwidth | [`nvsmi_nvlink_bw_monitor.py`](NVIDIA/cuda13.3_H200/README.md#nvlink-bandwidth-monitor) |
 | Combined NVIDIA H200 GPU and NVLink telemetry | [`nvsmi_combined_monitor.py`](NVIDIA/cuda13.3_H200/README.md#combined-monitor) |
+| Intel Data Center GPU Max clocks, throttling, energy and power | [`i915_gpu_monitor.py`](Intel/i915_DataCenterMax/README.md) |
 | Intel Arc Pro B70 power, temperature, clocks, throttling and VRAM use | [`b70_gpu_monitor.py`](Intel/xe_ArcProB70/README.md) |
 | Intel Emerald Rapids CPU metrics or per-link UPI utilization | [`pcm_cpu_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#choosing-a-monitor) |
 | Emerald Rapids CPU-to-GPU PCIe bandwidth by root port or device | [`pcm_iio_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#why-pcm-iio-is-preferred-for-gpu-traffic) |
@@ -299,6 +302,7 @@ PerformanceProfiling/
 │   ├── rocm10.0-Mi300X/
 │   └── legacy/
 ├── Intel/
+│   ├── i915_DataCenterMax/
 │   ├── pcm202604_emeraldrapids/
 │   ├── pcm202604_sapphirerapids/
 │   └── xe_ArcProB70/
