@@ -255,7 +255,7 @@ class CardSampler:
                 pass
 
 
-def open_extras(cards: list[Card], sysfs_root: Path, use_sysman: bool) -> dict[str, list]:
+def open_extras(cards: list[Card], sysfs_root: Path, use_sysman: bool, use_engines: bool) -> dict[str, list]:
     """Open the sources that are not sysfs files. What cannot be opened is reported once and its cells stay empty."""
 
     extras: dict[str, list] = {card.bdf: [] for card in cards}
@@ -277,7 +277,8 @@ def open_extras(cards: list[Card], sysfs_root: Path, use_sysman: bool) -> dict[s
             problems.setdefault(f"Level Zero Sysman not available: {error}")
     for card in cards:
         attempt("VRAM use", card.bdf, lambda: VramQuery(f"/dev/dri/{card.render_node}"))
-        attempt("engine activity (perf PMU)", card.bdf, lambda: EnginePmu(str(sysfs_root), card.bdf))
+        if use_engines:
+            attempt("engine activity (perf PMU)", card.bdf, lambda: EnginePmu(str(sysfs_root), card.bdf))
         if sysman is not None:
             attempt("memory bandwidth", card.bdf, lambda: SysmanMemory(sysman, card.bdf))
             attempt("PCIe throughput", card.bdf, lambda: SysmanPcie(sysman, card.bdf))
@@ -360,6 +361,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="seconds between reads of fan and PCIe link (default 2)")
     parser.add_argument("--sysman", action="store_true",
                         help="also try Level Zero Sysman for memory bandwidth and PCIe throughput")
+    parser.add_argument("--engines", action="store_true",
+                        help="also read engine activity; this keeps the card awake and raises its idle power")
     parser.add_argument("--sysfs-root", type=Path, default=Path("/sys"), help=argparse.SUPPRESS)
     parser.add_argument("--output-mode", choices=("stdout", "file", "both"), default="file")
     shortcuts = parser.add_mutually_exclusive_group()
@@ -505,7 +508,7 @@ def main() -> int:
     sink = CsvSink(outputs, CSV_FIELDS)
     if path:
         note(f"Output CSV: {path}")
-    extras = open_extras(cards, args.sysfs_root, args.sysman)
+    extras = open_extras(cards, args.sysfs_root, args.sysman, args.engines)
     samplers = [CardSampler(card, args.interval, args.slow_interval, extras[card.bdf]) for card in cards]
     missed, status, code = run(args, samplers, sink, argv, signals)
 
