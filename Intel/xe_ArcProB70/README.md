@@ -52,8 +52,8 @@ writes one CSV row per card and sample.
 | Level Zero loader / GPU driver | 1.37.0 / 26.40.40196.8 (used only with `--sysman`) |
 | User | not root, member of the `render` group; `kernel.perf_event_paranoid` = 4 |
 
-The tool was tested on idle cards only. Its values under load are not validated yet. Other Intel GPUs were not
-tested.
+The tool was tested on idle cards and with one LLM inference workload on one card. Its power values were not compared
+with an external power meter. Other Intel GPUs were not tested.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -245,8 +245,9 @@ The driver suspends an unused card after 1 s (PCI state D3hot). Any sensor read 
 - The first read of a suspended card took about 70 ms. The collector does this read before its first sample.
 - With an interval above 1 s the card is suspended and resumed between samples, which `runtime_status` then shows.
 
-A benchmark that keeps the GPU busy also keeps it awake. The effect of the collector on a loaded GPU is not measured
-yet.
+A benchmark that keeps the GPU busy also keeps it awake. With an LLM inference benchmark on card A, no slowdown was
+visible: a 4096-token prompt took 850.9 ms with the collector and 849.7 ms without it, and 128 generated tokens took
+1087.1 ms in both cases (mean of two program runs each, single prompt times from 847.9 to 854.4 ms).
 
 ### Reads that are avoided
 
@@ -265,6 +266,9 @@ yet.
 | Memory | 17 MB resident |
 | Missed deadlines | none in 20 s at 0.1 s, none in 5 s at 0.02 s |
 
+Under load, over 34 inference runs with 12368 samples of card A: median 0.8 ms per sample, 99 % within 1.4 ms, longest
+13.4 ms, and no missed deadline at 0.1 s.
+
 ### Update rates
 
 | Value | Observed on idle cards |
@@ -278,7 +282,10 @@ yet.
 - 0.1 s is the default because the counters update much faster than that, and one step of the idle residency is then
   1 % of the interval.
 - On an idle card the energy steps make single power values jump, for example between 0.2 and 16 W at a mean of 5.5 W.
-  There, use the mean power and the energy; `power_max_w` says little. Update rates under load are not measured yet.
+  There, use the mean power and the energy; `power_max_w` says little.
+- Under load, both energy counters had a new value in every one of 2813 samples above 50 W at 0.1 s.
+- In phases of 1.6 to 3.3 s above 200 W with the `pl2` throttle reason set in 41 to 68 % of the samples, the mean board power was
+  231 to 235 W, next to the card's limit of 230 W. Single samples still spread by 6 to 10 W (standard deviation).
 - `gtN_idle_pct` can exceed 100 % by a step of the counter.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
