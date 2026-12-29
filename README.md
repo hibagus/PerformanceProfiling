@@ -45,6 +45,7 @@ The actively maintained toolkits cover:
 - AMD Instinct GPU telemetry, PCIe bandwidth, and peer-to-peer xGMI traffic.
 - NVIDIA H200 GPU telemetry, PCIe throughput, and physical-link NVLink traffic.
 - Intel CPU, cache, memory, power, PCIe IIO, and UPI counters.
+- Intel Arc Pro B70 GPU power, temperature, clocks, throttling, idle residency and VRAM use, without root.
 - InfiniBand port throughput from the Linux RDMA sysfs counters.
 - Tenstorrent Blackhole power, clocks, firmware telemetry, PCIe traffic and per-link Ethernet traffic,
   read without instrumenting kernels or changing the cards' power state.
@@ -113,6 +114,18 @@ See the [Blackhole monitoring guide](Tenstorrent/kmd2.12_Blackhole/README.md) fo
 (sysfs, or the driver's NoC-read ioctl on a power-neutral descriptor), counter units, CSV fields and the
 validation on a 4-card p150b server. Requires tt-kmd 2.12 or newer.
 
+### Intel Arc Pro B70
+
+```bash
+cd Intel/xe_ArcProB70
+python3 b70_gpu_monitor.py --list
+python3 b70_gpu_monitor.py -W 5 --stdout
+python3 b70_gpu_monitor.py -o runs/bench.csv -- ./benchmark   # sample while a command runs
+```
+
+See the [Arc Pro B70 monitoring guide](Intel/xe_ArcProB70/README.md) for the CSV fields, the permissions of each
+source, the measured overhead, and how sampling changes the power state of an idle card.
+
 ### InfiniBand and Slurm jobs
 
 ```bash
@@ -164,6 +177,7 @@ CUDA TransferBench validation workflows.
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_card_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | Power, clocks, temperature, limits and PCIe bandwidth per card, from sysfs only |
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_arc_telemetry_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | All firmware telemetry tags: board input power, clock-limiting arbiter, GDDR temperatures, Ethernet link state |
 | Tenstorrent Blackhole / tt-kmd 2.12 | [`tt_eth_bw_monitor.py`](Tenstorrent/kmd2.12_Blackhole/README.md#csv-fields) | Per-link Ethernet bandwidth, utilization, frame and FEC counters from the MAC counters |
+| Intel Arc Pro B70 / Linux xe | [`b70_gpu_monitor.py`](Intel/xe_ArcProB70/README.md#csv-reference) | Board and package power, temperatures, clocks, throttle reasons, idle residency and VRAM use per card, no root needed |
 | Linux RDMA sysfs / mlx5 | [`ib_port_bw_monitor.py`](Mellanox/sysfs_mlx5/README.md) | Per-port InfiniBand Rx/Tx bandwidth and utilization, no root needed |
 | Slurm | [`node_link_monitor.py`](Slurm/job_link_monitor/README.md) | One task per node: InfiniBand, NVLink and `dmon` monitors until a stop file |
 | Slurm | [`run_marker.py`](Slurm/job_link_monitor/README.md#usage) | Start/end markers per run, or wrap a command between them |
@@ -210,6 +224,7 @@ layout, or topology. Review and validate them on the target system before use.
 | NVIDIA H200 power, temperature, utilization, clocks, memory, and PCIe | [`nvsmi_gpu_monitor.py`](NVIDIA/cuda13.3_H200/README.md#gpu-telemetry-monitor) |
 | NVIDIA H200 physical-link NVLink bandwidth | [`nvsmi_nvlink_bw_monitor.py`](NVIDIA/cuda13.3_H200/README.md#nvlink-bandwidth-monitor) |
 | Combined NVIDIA H200 GPU and NVLink telemetry | [`nvsmi_combined_monitor.py`](NVIDIA/cuda13.3_H200/README.md#combined-monitor) |
+| Intel Arc Pro B70 power, temperature, clocks, throttling and VRAM use | [`b70_gpu_monitor.py`](Intel/xe_ArcProB70/README.md) |
 | Intel Emerald Rapids CPU metrics or per-link UPI utilization | [`pcm_cpu_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#choosing-a-monitor) |
 | Emerald Rapids CPU-to-GPU PCIe bandwidth by root port or device | [`pcm_iio_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#why-pcm-iio-is-preferred-for-gpu-traffic) |
 | Approximate aggregate Emerald Rapids PCIe traffic by socket | [`pcm_pcie_monitor.py`](Intel/pcm202604_emeraldrapids/README.md#limits-of-pcm-pcie) |
@@ -285,7 +300,8 @@ PerformanceProfiling/
 │   └── legacy/
 ├── Intel/
 │   ├── pcm202604_emeraldrapids/
-│   └── pcm202604_sapphirerapids/
+│   ├── pcm202604_sapphirerapids/
+│   └── xe_ArcProB70/
 ├── NVIDIA/
 │   ├── cuda13.3_H200/
 │   └── legacy/
@@ -333,6 +349,7 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for details.
 - [AMD ROCm](https://rocm.docs.amd.com/)
 - [AMD-SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/)
 - [Intel Performance Counter Monitor](https://github.com/intel/pcm)
+- [Linux xe driver](https://docs.kernel.org/gpu/xe/index.html) and [Level Zero](https://github.com/oneapi-src/level-zero)
 - [NVIDIA System Management Interface](https://developer.nvidia.com/system-management-interface)
 - [NVIDIA Networking](https://www.nvidia.com/en-us/networking/)
 - [Tenstorrent tt-kmd](https://github.com/tenstorrent/tt-kmd), [tt-metal](https://github.com/tenstorrent/tt-metal) and [tt-system-firmware](https://github.com/tenstorrent/tt-system-firmware)
