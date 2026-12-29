@@ -1,21 +1,27 @@
 # Intel Data Center GPU Max Monitor (i915 driver)
 
-`i915_gpu_monitor.py` logs clocks per stack, throttle reasons, energy, average power, temperatures and voltage of
+`i915_gpu_monitor.py` logs clocks per stack, throttle reasons, energy and average power of
 Intel Data Center GPU Max cards (Ponte Vecchio) to CSV. It only reads files that the Linux i915 driver shows in
-sysfs. It needs no root, `xpu-smi`, Level Zero or GPU context, and no Python package outside the standard library.
+sysfs; temperatures and voltage are added if the driver has them. It needs no root, `xpu-smi`, Level Zero or GPU context, and no Python package outside the standard library.
 
-For Arc Pro B-series cards, which use the `xe` driver, this tool does not apply: it lists `i915` cards only.
+For Arc Pro B-series cards, which use the `xe` driver, use the [Arc Pro B70 toolkit](../xe_ArcProB70/README.md): this tool lists `i915` cards only.
 
-## Status: not yet validated on hardware
+## Validation
 
-| Check | State |
+Checked on 2026-12-29 with data of one batch job on a node with four Data Center GPU Max cards (device `0x0bd5`):
+
+| Check | Result |
 | --- | --- |
-| Unit tests on a simulated sysfs tree, Python 3 on Linux | pass |
-| Run on a Data Center GPU Max node | **not done yet** |
-| Average power compared with another source | **not done yet** |
+| An earlier version of this script ran on the node next to a GPU workload, as an ordinary user, 1 s interval | 274 samples per card, 0.999 to 1.001 s apart, no value missing |
+| Power from the energy counters on that node | unused cards 293 to 296 W, the used card up to 544 W, power limit 600 W |
+| Clocks against a separate log of the same job | the same drop to 1400 and 1350 MHz on the stack that was busy |
+| This version on a sysfs tree rebuilt from that node's file names, with every sample replayed | all 29,592 raw values and 3,276 power values right |
+| Unit tests on a simulated sysfs tree | pass |
 
-The file names come from the i915 driver's sysfs interface. Which of them exist, and which an ordinary user may read,
-depends on the kernel, the driver version and the site. Run `--list` first: it names the files that cannot be read.
+Not checked: this version itself on a real node, and the power against another source.
+
+On that node the driver showed clocks, throttle reasons, energy (card and each stack) and limits, all readable without
+root, but **no temperature and no voltage**. Other kernels and sites can differ: `--list` names what cannot be read.
 
 ## Usage
 
@@ -43,7 +49,17 @@ In a batch job, start it detached before the workload:
 
 ```bash
 setsid -f python3 i915_gpu_monitor.py -o "telemetry-$SLURM_JOB_ID.csv" --watch-pid $$ < /dev/null 2> telemetry.log
-exec ./workload
+./workload
+```
+
+Here `$$` is the job script. Slurm ends the monitor together with the job, so the `.json` then has no `end` record; the
+CSV is complete up to that moment. To get the record as well, give the monitor the workload's PID instead:
+
+```bash
+./workload & pid=$!
+setsid -f python3 i915_gpu_monitor.py -o "telemetry-$SLURM_JOB_ID.csv" --watch-pid $pid < /dev/null 2> telemetry.log
+wait $pid; code=$?
+sleep 3; exit $code
 ```
 
 ## Output
@@ -67,6 +83,7 @@ time and why it stopped. If it has no `end`, the monitor was killed.
 
 - An idle stack can report its full clock, so the clock does not show that a stack is working.
 - Short dips between two samples are not seen. The energy counter does not miss them; the clocks and throttle flags do.
+- PCIe link speed and width in the `.json` read 2.5 GT/s x1 on that node: do not take them for the link of the slot.
 - There is no engine utilization, memory use, PCIe or Xe Link traffic.
 
 ## Tests
